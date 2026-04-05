@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magical Drawing App</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Crimson+Pro:ital,wght@0,300;1,300&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #08060f;
+    --panel: rgba(255,255,255,0.04);
+    --border: rgba(255,255,255,0.08);
+    --text: rgba(255,255,255,0.85);
+    --text-dim: rgba(255,255,255,0.35);
+    --accent: #c8a96e;
+    --accent2: #9b72cf;
+  }
+
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    font-family: 'Crimson Pro', Georgia, serif;
+    color: var(--text);
+  }
+
+  /* ── Header ── */
+  #header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    background: rgba(0,0,0,0.5);
+    border-bottom: 0.5px solid var(--border);
+    backdrop-filter: blur(12px);
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  #title {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(200,169,110,0.4);
+    white-space: nowrap;
+  }
+
+  .sep { width: 0.5px; height: 24px; background: var(--border); flex-shrink: 0; }
+
+  /* ── Tool buttons ── */
+  .tool-group { display: flex; align-items: center; gap: 4px; }
+  .tool-group-label { font-size: 10px; letter-spacing: 0.1em; color: var(--text-dim); text-transform: uppercase; margin-right: 2px; white-space: nowrap; }
+
+  .tbtn {
+    border: 0.5px solid var(--border);
+    background: var(--panel);
+    color: rgba(255,255,255,0.6);
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'Crimson Pro', serif;
+    letter-spacing: 0.04em;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .tbtn:hover { background: rgba(255,255,255,0.08); color: #fff; border-color: rgba(255,255,255,0.18); }
+  .tbtn.active { background: rgba(200,169,110,0.15); color: var(--accent); border-color: rgba(200,169,110,0.4); }
+  .tbtn.danger:hover { background: rgba(220,60,60,0.15); color: #f87; border-color: rgba(220,60,60,0.3); }
+
+  /* ── Symbol palette ── */
+  #sym-palette {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  #sym-palette::-webkit-scrollbar { display: none; }
+
+  .sym-btn {
+    border: 0.5px solid var(--border);
+    background: var(--panel);
+    color: rgba(255,255,255,0.55);
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .sym-btn:hover { background: rgba(155,114,207,0.15); color: #fff; border-color: rgba(155,114,207,0.35); transform: scale(1.1); }
+  .sym-btn.active { background: rgba(155,114,207,0.2); color: var(--accent2); border-color: rgba(155,114,207,0.5); box-shadow: 0 0 10px rgba(155,114,207,0.2); }
+  .sym-btn span { font-size: 15px; line-height: 1; }
+
+  /* ── Color + size ── */
+  #color-pick {
+    width: 30px; height: 30px;
+    border: 0.5px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    padding: 2px;
+    background: transparent;
+    flex-shrink: 0;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 70px; height: 3px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px; height: 13px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  #hint-text {
+    font-size: 11px;
+    color: var(--text-dim);
+    font-style: italic;
+    margin-left: auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 200px;
+    transition: color 0.4s;
+  }
+
+  /* ── Canvas ── */
+  #canvas-wrap { position: relative; flex: 1; overflow: hidden; }
+  #mainCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+  #status {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Cinzel', serif;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: rgba(200,169,110,0.0);
+    text-shadow: 0 0 12px rgba(200,169,110,0.5);
+    pointer-events: none;
+    transition: color 0.3s;
+    white-space: nowrap;
+  }
+  #status.show { color: rgba(200,169,110,0.7); }
+
+  #eraser-ring {
+    position: absolute;
+    border: 1px dashed rgba(255,255,255,0.4);
+    border-radius: 50%;
+    pointer-events: none;
+    display: none;
+    transform: translate(-50%,-50%);
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="title">✦ MAGICAL CANVAS</div>
+  <div class="sep"></div>
+
+  <div class="tool-group">
+    <span class="tool-group-label">Tool</span>
+    <button class="tbtn active" id="btn-draw" onclick="setTool('draw')">Draw</button>
+    <button class="tbtn" id="btn-erase" onclick="setTool('erase')">Erase</button>
+    <button class="tbtn danger" onclick="clearAll()">Clear</button>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="tool-group">
+    <span class="tool-group-label">Stamp</span>
+    <div id="sym-palette">
+      <!-- symbols injected by JS -->
+    </div>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="tool-group">
+    <span class="tool-group-label">Color</span>
+    <input type="color" id="color-pick" value="#c8a96e">
+  </div>
+
+  <div class="tool-group">
+    <span class="tool-group-label">Size</span>
+    <input type="range" id="brush-size" min="2" max="40" value="6">
+  </div>
+
+  <div id="hint-text">Draw anything — watch it come alive</div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="mainCanvas"></canvas>
+  <div id="status"></div>
+  <div id="eraser-ring"></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  SETUP
+// ══════════════════════════════════════════════════
+const canvas  = document.getElementById('mainCanvas');
+const ctx     = canvas.getContext('2d');
+const statusEl= document.getElementById('status');
+const hintEl  = document.getElementById('hint-text');
+const colorPick=document.getElementById('color-pick');
+const brushSz = document.getElementById('brush-size');
+const eraserRing=document.getElementById('eraser-ring');
+
+function resize(){
+  const wrap=canvas.parentElement.getBoundingClientRect();
+  canvas.width=wrap.width; canvas.height=wrap.height;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ══════════════════════════════════════════════════
+//  SYMBOL DEFINITIONS
+// ══════════════════════════════════════════════════
+const SYMBOLS = [
+  { id:'star5',    emoji:'⭐', label:'Star',       draw: drawStar5Stamp },
+  { id:'star6',    emoji:'✦',  label:'Sparkle',    draw: drawStar6Stamp },
+  { id:'heart',    emoji:'♥',  label:'Heart',      draw: drawHeartStamp },
+  { id:'moon',     emoji:'☽',  label:'Moon',       draw: drawMoonStamp  },
+  { id:'sun',      emoji:'☀',  label:'Sun',        draw: drawSunStamp   },
+  { id:'snowflake',emoji:'❄',  label:'Snowflake',  draw: drawSnowflakeStamp },
+  { id:'diamond',  emoji:'◆',  label:'Diamond',    draw: drawDiamondStamp },
+  { id:'flower',   emoji:'❀',  label:'Flower',     draw: drawFlowerStamp },
+  { id:'lightning',emoji:'⚡', label:'Lightning',  draw: drawLightningStamp },
+  { id:'music',    emoji:'♪',  label:'Music Note', draw: drawMusicStamp },
+  { id:'infinity', emoji:'∞',  label:'Infinity',   draw: drawInfinityStamp },
+  { id:'eye',      emoji:'◉',  label:'Eye',        draw: drawEyeStamp },
+  { id:'arrow',    emoji:'↝',  label:'Arrow',      draw: drawArrowStamp },
+  { id:'spiral',   emoji:'@',  label:'Spiral',     draw: drawSpiralStamp },
+];
+
+// Build palette UI
+const palette = document.getElementById('sym-palette');
+SYMBOLS.forEach(s => {
+  const btn = document.createElement('button');
+  btn.className = 'sym-btn';
+  btn.id = 'sym-'+s.id;
+  btn.title = s.label;
+  btn.innerHTML = `<span>${s.emoji}</span>`;
+  btn.onclick = () => selectSymbol(s.id);
+  palette.appendChild(btn);
+});
+
+// ══════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════
+let tool = 'draw';
+let activeSymbol = null; // null = freehand, else symbol id
+let drawing = false;
+let curStroke = [];
+let eraserX = 0, eraserY = 0;
+let t = 0;
+
+// entity pools
+let strokes    = []; // static freehand strokes
+let snakes     = [];
+let glowers    = [];
+let shimmers   = [];
+let fireflies  = [];
+let ripples    = [];
+let particles  = [];
+let worms      = [];
+let stamps     = []; // symbol stamps with physics
+
+// ══════════════════════════════════════════════════
+//  TOOL / SYMBOL SELECTION
+// ══════════════════════════════════════════════════
+function setTool(name){
+  tool = name;
+  document.querySelectorAll('.tbtn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+name)?.classList.add('active');
+  canvas.style.cursor = name==='erase' ? 'none' : (activeSymbol ? 'cell' : 'crosshair');
+  eraserRing.style.display = name==='erase' ? 'block' : 'none';
+}
+
+function selectSymbol(id){
+  if(activeSymbol === id){
+    activeSymbol = null;
+    document.querySelectorAll('.sym-btn').forEach(b=>b.classList.remove('active'));
+    canvas.style.cursor = 'crosshair';
+    hintEl.textContent = 'Draw anything — watch it come alive';
+  } else {
+    activeSymbol = id;
+    document.querySelectorAll('.sym-btn').forEach(b=>b.classList.remove('active'));
+    document.getElementById('sym-'+id)?.classList.add('active');
+    if(tool==='erase') setTool('draw');
+    canvas.style.cursor = 'cell';
+    hintEl.textContent = `Click to place ${SYMBOLS.find(s=>s.id===id).label}`;
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  INPUT HANDLING
+// ══════════════════════════════════════════════════
+function getPos(e){
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+canvas.addEventListener('mousedown', e => {
+  const pos = getPos(e);
+  if(tool==='erase'){ drawing=true; eraseAt(pos.x,pos.y); return; }
+  if(activeSymbol){ placeStamp(pos.x, pos.y); return; }
+  drawing=true; curStroke=[]; addPoint(e);
+});
+canvas.addEventListener('mousemove', e => {
+  const {x,y} = getPos(e);
+  eraserX=x; eraserY=y;
+  if(tool==='erase'){
+    const er = getEraserR();
+    eraserRing.style.width  = er*2+'px';
+    eraserRing.style.height = er*2+'px';
+    eraserRing.style.left   = x+'px';
+    eraserRing.style.top    = y+'px';
+    if(drawing) eraseAt(x,y);
+    return;
+  }
+  if(!drawing || activeSymbol) return;
+  addPoint(e);
+});
+canvas.addEventListener('mouseup',    () => endStroke());
+canvas.addEventListener('mouseleave', () => { endStroke(); eraserRing.style.display='none'; });
+canvas.addEventListener('mouseenter', () => { if(tool==='erase') eraserRing.style.display='block'; });
+canvas.addEventListener('touchstart', e=>{ e.preventDefault(); drawing=true; curStroke=[]; addPoint(e.touches[0]); },{passive:false});
+canvas.addEventListener('touchmove',  e=>{ e.preventDefault(); if(drawing) addPoint(e.touches[0]); },{passive:false});
+canvas.addEventListener('touchend',   e=>{ e.preventDefault(); endStroke(); },{passive:false});
+
+function addPoint(e){
+  const {x,y} = getPos(e);
+  curStroke.push({x,y,c:colorPick.value,s:parseInt(brushSz.value)});
+  if(curStroke.length>1){
+    const p=curStroke[curStroke.length-2];
+    ctx.strokeStyle=colorPick.value; ctx.lineWidth=parseInt(brushSz.value);
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(x,y); ctx.stroke();
+  }
+}
+
+function endStroke(){
+  if(!drawing){ drawing=false; return; }
+  drawing=false;
+  if(tool==='erase'||activeSymbol||curStroke.length<2){ curStroke=[]; return; }
+  const idx = strokes.length;
+  strokes.push([...curStroke]);
+  const consumed = analyzeStroke(curStroke);
+  if(consumed) strokes.splice(idx,1);
+  curStroke=[];
+}
+
+function getEraserR(){ return parseInt(brushSz.value)*2; }
+
+function eraseAt(x,y){
+  const r = getEraserR();
+  strokes = strokes.flatMap(stroke=>{
+    const kept=[]; let seg=[];
+    stroke.forEach(p=>{ if(Math.hypot(p.x-x,p.y-y)<r){ if(seg.length>1)kept.push(seg); seg=[]; } else seg.push(p); });
+    if(seg.length>1) kept.push(seg);
+    return kept;
+  });
+  glowers  = glowers.filter(g=>Math.hypot(g.cx-x,g.cy-y)>r);
+  shimmers = shimmers.filter(s=>Math.hypot(s.cx-x,s.cy-y)>r);
+  snakes   = snakes.filter(sn=>!sn.pts.some(p=>Math.hypot(p.x-x,p.y-y)<r));
+  worms    = worms.filter(w=>!w.pts.some(p=>Math.hypot(p.x-x,p.y-y)<r));
+  ripples  = ripples.filter(rp=>Math.hypot(rp.cx-x,rp.cy-y)>r);
+  stamps   = stamps.filter(st=>Math.hypot(st.x-x,st.y-y)>r);
+}
+
+// ══════════════════════════════════════════════════
+//  STAMP PLACEMENT
+// ══════════════════════════════════════════════════
+function placeStamp(x, y){
+  const sym = SYMBOLS.find(s=>s.id===activeSymbol);
+  if(!sym) return;
+  const sz = parseInt(brushSz.value)*3 + 20;
+  const color = colorPick.value;
+  stamps.push(createStampEntity(activeSymbol, x, y, sz, color));
+  showStatus(sym.label + ' placed!');
+  spawnBurst(x,y,color,6);
+}
+
+function createStampEntity(id, x, y, size, color){
+  const base = {
+    id, x, y, size, color, t:0,
+    vx:(Math.random()-0.5)*0.4,
+    vy:(Math.random()-0.5)*0.4,
+    rot:0, rotV:(Math.random()-0.5)*0.02,
+    pulse:Math.random()*Math.PI*2,
+    alive:true
+  };
+  // per-symbol extra state
+  if(id==='heart')    base.beatPhase=0;
+  if(id==='snowflake')base.spinSpeed=0.008+Math.random()*0.01;
+  if(id==='flower')   base.petalPhase=Math.random()*Math.PI*2;
+  if(id==='lightning')base.flickerT=0;
+  if(id==='spiral')   base.spiralT=0;
+  if(id==='star5'||id==='star6') base.twinkle=Math.random()*Math.PI*2;
+  if(id==='moon')     base.glowPhase=Math.random()*Math.PI*2;
+  if(id==='eye')      base.blinkT=0;
+  if(id==='music')    base.floatAmp=Math.random()*3+2;
+  if(id==='infinity') base.waveT=0;
+  if(id==='arrow')    base.dashT=0;
+  if(id==='diamond')  base.shimmerT=0;
+  if(id==='sun')      base.rayT=0;
+  return base;
+}
+
+// ══════════════════════════════════════════════════
+//  FREEHAND SHAPE RECOGNITION
+// ══════════════════════════════════════════════════
+function analyzeStroke(stroke){
+  const xs=stroke.map(p=>p.x), ys=stroke.map(p=>p.y);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const w=maxX-minX, h=maxY-minY;
+  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+  const color=stroke[0].c, size=stroke[0].s;
+  const aspect=w/(h+1);
+
+  const start=stroke[0], end=stroke[stroke.length-1];
+  const closeDist=Math.hypot(end.x-start.x, end.y-start.y);
+  const isClosed=closeDist<Math.max(w,h)*0.45;
+  const isHoriz=aspect>2.5&&h<80;
+  const isVert=h/(w+1)>3&&w<60;
+  const isDot=w<30&&h<30&&stroke.length<12;
+
+  const radius=Math.max(w,h)/2;
+  let circScore=0;
+  if(isClosed){ stroke.forEach(p=>{circScore+=Math.abs(Math.hypot(p.x-cx,p.y-cy)-radius);}); circScore/=stroke.length; }
+  const isCircle=isClosed&&circScore<radius*0.45;
+
+  let jag=0;
+  for(let i=2;i<stroke.length;i++){
+    const dx1=stroke[i-1].x-stroke[i-2].x, dy1=stroke[i-1].y-stroke[i-2].y;
+    const dx2=stroke[i].x-stroke[i-1].x,   dy2=stroke[i].y-stroke[i-1].y;
+    jag+=Math.abs(dx1*dy2-dy1*dx2);
+  }
+  jag/=stroke.length;
+  const isStar=isClosed&&jag>600&&!isCircle;
+
+  let dirChanges=0;
+  for(let i=2;i<stroke.length;i++){
+    if((stroke[i-1].x-stroke[i-2].x)*(stroke[i].x-stroke[i-1].x)<-50) dirChanges++;
+  }
+  const isZigzag=dirChanges>3&&!isClosed;
+
+  if(isDot){
+    showStatus('Firefly!'); spawnFireflies(cx,cy,color,10); return true;
+  }
+  if(isCircle&&radius>50){
+    showStatus('Sun awakens!'); spawnGlower(cx,cy,radius,color); return true;
+  }
+  if(isStar){
+    showStatus('Star shimmer!'); spawnShimmer(cx,cy,radius,color,stroke); return true;
+  }
+  if(isHoriz){
+    showStatus('A snake stirs!'); spawnSnake(stroke,color,size); return true;
+  }
+  if(isVert){
+    showStatus('Pillar of light!'); spawnPillar(cx,cy,h,color); return true;
+  }
+  if(isZigzag){
+    showStatus('Lightning!'); spawnLightningFree(stroke,color); return true;
+  }
+  if(isCircle&&radius<=50){
+    showStatus('Bubble!'); spawnBubble(cx,cy,radius,color); return true;
+  }
+  showStatus('A creature stirs!'); spawnWorm(stroke,color,size); return true;
+}
+
+// ══════════════════════════════════════════════════
+//  ENTITY SPAWNERS
+// ══════════════════════════════════════════════════
+function spawnGlower(cx,cy,r,color){ glowers.push({cx,cy,r,color,t:0,rays:Array.from({length:14},(_,i)=>({a:i/14*Math.PI*2,len:r*0.5+Math.random()*r*0.5}))}); }
+function spawnShimmer(cx,cy,r,color,stroke){ shimmers.push({cx,cy,r,color,t:0,pts:stroke.map(p=>({x:p.x-cx,y:p.y-cy}))}); }
+function spawnSnake(stroke,color,size){ snakes.push({pts:stroke.map(p=>({x:p.x,y:p.y})),color,size:Math.max(size,4),t:0,speed:0.04+Math.random()*0.03}); }
+function spawnFireflies(cx,cy,color,n){ for(let i=0;i<n;i++) fireflies.push({x:cx+(Math.random()-.5)*60,y:cy+(Math.random()-.5)*60,vx:(Math.random()-.5)*2,vy:(Math.random()-.5)*2,color,life:1,maxLife:160+Math.random()*120,r:2+Math.random()*4,t:Math.random()*Math.PI*2}); }
+function spawnPillar(cx,cy,h,color){ ripples.push({cx,cy,h,color,t:0,life:1}); }
+function spawnLightningFree(stroke,color){ const segs=[]; for(let i=0;i<stroke.length-1;i+=3) segs.push({x1:stroke[i].x,y1:stroke[i].y,x2:stroke[i+1]?.x||stroke[i].x,y2:stroke[i+1]?.y||stroke[i].y}); particles.push({type:'lightning',segs,color,t:0,life:1}); }
+function spawnBubble(cx,cy,r,color){ ripples.push({type:'bubble',cx,cy,r,color,t:0,vy:-1.5,life:1}); }
+function spawnWorm(stroke,color,size){ worms.push({pts:stroke.map(p=>({x:p.x,y:p.y})),color,size:Math.max(size,5),t:0,phase:Math.random()*Math.PI*2}); }
+function spawnBurst(x,y,color,n){ spawnFireflies(x,y,color,n); }
+
+// ══════════════════════════════════════════════════
+//  MAIN LOOP
+// ══════════════════════════════════════════════════
+function loop(){
+  requestAnimationFrame(loop);
+  t+=0.016;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // static strokes
+  strokes.forEach(stroke=>{
+    if(stroke.length<2) return;
+    ctx.save();
+    ctx.strokeStyle=stroke[0].c; ctx.lineWidth=stroke[0].s;
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.beginPath(); ctx.moveTo(stroke[0].x,stroke[0].y);
+    stroke.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.stroke();
+    ctx.restore();
+  });
+
+  drawGlowers();
+  drawSnakes();
+  drawShimmers();
+  drawFireflies();
+  drawRipples();
+  drawLightningParticles();
+  drawWorms();
+  drawStamps();
+  drawCurStroke();
+  drawEraserPreview();
+}
+
+// ══════════════════════════════════════════════════
+//  FREEHAND ENTITY RENDERERS
+// ══════════════════════════════════════════════════
+function drawGlowers(){
+  glowers.forEach(g=>{
+    g.t+=0.03;
+    const r=g.r*(1+Math.sin(g.t)*0.1);
+    const grd=ctx.createRadialGradient(g.cx,g.cy,r*0.2,g.cx,g.cy,r*2.5);
+    grd.addColorStop(0,hexA(g.color,0.95)); grd.addColorStop(0.35,hexA(g.color,0.4)); grd.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.beginPath(); ctx.arc(g.cx,g.cy,r*2.5,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+    ctx.beginPath(); ctx.arc(g.cx,g.cy,r,0,Math.PI*2); ctx.fillStyle=lighten(g.color); ctx.fill();
+    g.rays.forEach(ray=>{
+      const a=ray.a+g.t*0.25;
+      ctx.beginPath(); ctx.moveTo(g.cx+Math.cos(a)*(r+3),g.cy+Math.sin(a)*(r+3));
+      ctx.lineTo(g.cx+Math.cos(a)*(r+ray.len+Math.sin(g.t*1.5+ray.a)*8),g.cy+Math.sin(a)*(r+ray.len+Math.sin(g.t*1.5+ray.a)*8));
+      ctx.strokeStyle=hexA(g.color,0.55); ctx.lineWidth=1.5; ctx.stroke();
+    });
+    if(Math.random()<0.18){ const a=Math.random()*Math.PI*2,d=r*1.1+Math.random()*r; spawnFireflies(g.cx+Math.cos(a)*d,g.cy+Math.sin(a)*d,g.color,1); }
+  });
+}
+
+function drawSnakes(){
+  snakes.forEach(sn=>{
+    sn.t+=sn.speed;
+    const n=sn.pts.length; if(n<2)return;
+    const anim=sn.pts.map((p,i)=>{
+      const wave=Math.sin(sn.t*4+i*0.3)*18;
+      const next=sn.pts[Math.min(i+1,n-1)];
+      const nx=-(next.y-p.y),ny=next.x-p.x,nl=Math.hypot(nx,ny)||1;
+      return {x:p.x+nx/nl*wave,y:p.y+ny/nl*wave};
+    });
+    ctx.save(); ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.lineWidth=sn.size; ctx.strokeStyle=sn.color;
+    ctx.beginPath(); ctx.moveTo(anim[0].x,anim[0].y); anim.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.stroke();
+    for(let i=2;i<anim.length-2;i+=4){ ctx.beginPath(); ctx.arc(anim[i].x,anim[i].y,sn.size*0.35,0,Math.PI*2); ctx.fillStyle=hexA(sn.color,0.35); ctx.fill(); }
+    if(Math.sin(sn.t*6)>0){
+      const h=anim[anim.length-1],h2=anim[anim.length-2];
+      const dx=h.x-h2.x,dy=h.y-h2.y,dl=Math.hypot(dx,dy)||1;
+      ctx.strokeStyle='#ff3344'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(h.x,h.y); ctx.lineTo(h.x+dx/dl*13+dy/dl*5,h.y+dy/dl*13-dx/dl*5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(h.x,h.y); ctx.lineTo(h.x+dx/dl*13-dy/dl*5,h.y+dy/dl*13+dx/dl*5); ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+function drawShimmers(){
+  shimmers.forEach(sh=>{
+    sh.t+=0.05;
+    ctx.save(); ctx.translate(sh.cx,sh.cy); ctx.rotate(Math.sin(sh.t)*0.06);
+    const sc=1+Math.sin(sh.t*2)*0.07; ctx.scale(sc,sc);
+    ctx.strokeStyle=sh.color; ctx.lineWidth=2; ctx.lineCap='round';
+    if(sh.pts.length>2){
+      ctx.beginPath(); ctx.moveTo(sh.pts[0].x,sh.pts[0].y);
+      sh.pts.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle=hexA(sh.color,0.07+Math.abs(Math.sin(sh.t))*0.1); ctx.fill();
+    }
+    ctx.restore();
+    if(Math.random()<0.12){ const a=Math.random()*Math.PI*2,d=sh.r*(0.4+Math.random()); ctx.beginPath(); ctx.arc(sh.cx+Math.cos(a)*d,sh.cy+Math.sin(a)*d,1.5,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill(); }
+  });
+}
+
+function drawFireflies(){
+  fireflies=fireflies.filter(f=>f.life>0);
+  fireflies.forEach(f=>{
+    f.t+=0.08; f.life-=1/f.maxLife;
+    f.x+=f.vx+Math.sin(f.t)*0.6; f.y+=f.vy+Math.cos(f.t*1.3)*0.6;
+    f.vx*=0.97; f.vy*=0.97;
+    const a=f.life*(0.7+Math.sin(f.t*3)*0.3);
+    ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,Math.PI*2); ctx.fillStyle=hexA(f.color,a*0.18); ctx.fill();
+    ctx.beginPath(); ctx.arc(f.x,f.y,f.r*0.4,0,Math.PI*2); ctx.fillStyle=hexA('#ffffff',a); ctx.fill();
+  });
+}
+
+function drawRipples(){
+  ripples=ripples.filter(r=>r.life>0);
+  ripples.forEach(rp=>{
+    rp.t+=0.04;
+    if(rp.type==='bubble'){
+      rp.cy+=rp.vy; rp.life-=0.007;
+      ctx.beginPath(); ctx.arc(rp.cx+Math.sin(rp.t*8)*2,rp.cy,rp.r*(1+rp.t*0.05),0,Math.PI*2);
+      ctx.strokeStyle=hexA(rp.color,rp.life*0.8); ctx.lineWidth=1.5; ctx.stroke();
+      ctx.fillStyle=hexA(rp.color,rp.life*0.04); ctx.fill();
+    } else {
+      rp.life-=0.005;
+      const ws=Math.sin(rp.t*3)*8;
+      const grd=ctx.createLinearGradient(rp.cx,rp.cy-rp.h/2,rp.cx,rp.cy+rp.h/2);
+      grd.addColorStop(0,'rgba(0,0,0,0)'); grd.addColorStop(0.5,hexA(rp.color,rp.life*0.6)); grd.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=grd; ctx.beginPath(); ctx.rect(rp.cx-8+ws,rp.cy-rp.h/2,16,rp.h); ctx.fill();
+      if(Math.random()<0.2) spawnFireflies(rp.cx+ws,rp.cy-rp.h/2+Math.random()*rp.h,rp.color,1);
+    }
+  });
+}
+
+function drawLightningParticles(){
+  particles=particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    p.t+=0.1; p.life-=0.018;
+    ctx.save(); ctx.strokeStyle=hexA(p.color,p.life); ctx.lineWidth=2;
+    p.segs.forEach(s=>{ const jx=(Math.random()-.5)*7,jy=(Math.random()-.5)*7; ctx.beginPath(); ctx.moveTo(s.x1+jx,s.y1+jy); ctx.lineTo(s.x2+jx,s.y2+jy); ctx.stroke(); });
+    ctx.restore();
+  });
+}
+
+function drawWorms(){
+  worms.forEach(w=>{
+    w.t+=0.04; const n=w.pts.length; if(n<2)return;
+    const anim=w.pts.map((p,i)=>{
+      const wave=Math.sin(w.t*3+i*0.25+w.phase)*12;
+      const next=w.pts[Math.min(i+1,n-1)];
+      const nx=-(next.y-p.y),ny=next.x-p.x,nl=Math.hypot(nx,ny)||1;
+      return {x:p.x+nx/nl*wave,y:p.y+ny/nl*wave};
+    });
+    ctx.save(); ctx.lineCap='round'; ctx.lineJoin='round';
+    for(let i=1;i<anim.length;i++){
+      const ratio=i/anim.length; ctx.lineWidth=w.size*(1-ratio*0.5);
+      ctx.strokeStyle=hexA(w.color,0.9-ratio*0.3);
+      ctx.beginPath(); ctx.moveTo(anim[i-1].x,anim[i-1].y); ctx.lineTo(anim[i].x,anim[i].y); ctx.stroke();
+    }
+    const h=anim[anim.length-1],h2=anim[anim.length-2];
+    const dx=h.x-h2.x,dy=h.y-h2.y,dl=Math.hypot(dx,dy)||1;
+    const ex=-dy/dl*w.size*0.3,ey=dx/dl*w.size*0.3;
+    [1,-1].forEach(s=>{ ctx.beginPath(); ctx.arc(h.x+ex*s,h.y+ey*s,w.size*0.2,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill(); ctx.beginPath(); ctx.arc(h.x+ex*s+dx/dl,h.y+ey*s+dy/dl,w.size*0.09,0,Math.PI*2); ctx.fillStyle='black'; ctx.fill(); });
+    ctx.restore();
+    if(Math.random()<0.04) spawnFireflies(anim[0].x,anim[0].y,w.color,1);
+  });
+}
+
+function drawCurStroke(){
+  if(!drawing||tool==='erase'||activeSymbol||curStroke.length<2)return;
+  ctx.save(); ctx.strokeStyle=colorPick.value; ctx.lineWidth=parseInt(brushSz.value);
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.beginPath(); ctx.moveTo(curStroke[0].x,curStroke[0].y); curStroke.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.stroke();
+  ctx.restore();
+}
+
+function drawEraserPreview(){
+  if(tool!=='erase')return;
+  const r=getEraserR();
+  ctx.save(); ctx.beginPath(); ctx.arc(eraserX,eraserY,r,0,Math.PI*2);
+  ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=1; ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+}
+
+// ══════════════════════════════════════════════════
+//  STAMP RENDERERS
+// ══════════════════════════════════════════════════
+function drawStamps(){
+  stamps.forEach(st=>{
+    st.t+=0.016;
+    // gentle drift
+    st.x+=st.vx; st.y+=st.vy;
+    st.vx*=0.995; st.vy*=0.995;
+    st.rot+=st.rotV;
+    // bounce off edges
+    if(st.x<st.size||st.x>canvas.width-st.size)   st.vx*=-1;
+    if(st.y<st.size||st.y>canvas.height-st.size)   st.vy*=-1;
+
+    ctx.save();
+    ctx.translate(st.x, st.y);
+    ctx.rotate(st.rot);
+
+    const sym = SYMBOLS.find(s=>s.id===st.id);
+    if(sym) sym.draw(ctx, st);
+
+    ctx.restore();
+  });
+}
+
+// ── Star 5 ──
+function drawStar5Stamp(ctx, st){
+  st.twinkle+=0.06;
+  const sc=1+Math.sin(st.twinkle)*0.1;
+  const r=st.size*sc, ri=r*0.42;
+  ctx.save(); ctx.scale(sc,sc);
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.6);
+  grd.addColorStop(0,hexA(st.color,0.35)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.6,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // star path
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5-Math.PI/2;
+    const rad=i%2===0?r:ri;
+    i===0?ctx.moveTo(Math.cos(a)*rad,Math.sin(a)*rad):ctx.lineTo(Math.cos(a)*rad,Math.sin(a)*rad);
+  }
+  ctx.closePath(); ctx.fillStyle=st.color; ctx.fill();
+  ctx.strokeStyle=lighten(st.color); ctx.lineWidth=1; ctx.stroke();
+  // sparkle points
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5+st.twinkle*0.3;
+    const d=r*1.3+Math.sin(st.twinkle+i)*4;
+    ctx.beginPath(); ctx.arc(Math.cos(a)*d,Math.sin(a)*d,1.5,0,Math.PI*2);
+    ctx.fillStyle='white'; ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ── Star 6 / Sparkle ──
+function drawStar6Stamp(ctx, st){
+  st.twinkle+=0.05;
+  const sc=1+Math.sin(st.twinkle)*0.12;
+  const r=st.size*sc;
+  ctx.save(); ctx.scale(sc,sc);
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.4);
+  grd.addColorStop(0,hexA(st.color,0.4)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.4,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // 6-pointed cross sparkle
+  ctx.strokeStyle=st.color; ctx.lineWidth=r*0.22; ctx.lineCap='round';
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/4;
+    const len=i%2===0?r:r*0.55;
+    ctx.beginPath(); ctx.moveTo(-Math.cos(a)*len,-Math.sin(a)*len); ctx.lineTo(Math.cos(a)*len,Math.sin(a)*len); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(0,0,r*0.18,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill();
+  ctx.restore();
+}
+
+// ── Heart ──
+function drawHeartStamp(ctx, st){
+  st.beatPhase+=0.06;
+  const beat=1+Math.max(0,Math.sin(st.beatPhase))*0.18;
+  const r=st.size*beat;
+  ctx.save(); ctx.scale(beat,beat);
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.5);
+  grd.addColorStop(0,hexA(st.color,0.3)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.5,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // heart path
+  const s=r*0.9;
+  ctx.beginPath();
+  ctx.moveTo(0,s*0.3);
+  ctx.bezierCurveTo(0,s*-0.1, s*-0.6,s*-0.5, s*-0.6,s*0.1);
+  ctx.bezierCurveTo(s*-0.6,s*0.6, 0,s*0.9, 0,s*1);
+  ctx.bezierCurveTo(0,s*0.9, s*0.6,s*0.6, s*0.6,s*0.1);
+  ctx.bezierCurveTo(s*0.6,s*-0.5, 0,s*-0.1, 0,s*0.3);
+  ctx.fillStyle=st.color; ctx.fill();
+  // highlight
+  ctx.beginPath(); ctx.ellipse(-s*0.2,-s*0.1, s*0.15,s*0.09, -0.5,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fill();
+  // emit fireflies on big beat
+  if(Math.sin(st.beatPhase)>0.9&&Math.random()<0.3) spawnFireflies(st.x,st.y,st.color,2);
+  ctx.restore();
+}
+
+// ── Moon ──
+function drawMoonStamp(ctx, st){
+  st.glowPhase+=0.04;
+  const r=st.size;
+  ctx.save();
+  // soft glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*2);
+  grd.addColorStop(0,hexA(st.color,0.2+Math.sin(st.glowPhase)*0.05)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*2,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // crescent: big circle minus offset circle (clip trick)
+  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2);
+  ctx.fillStyle=st.color; ctx.fill();
+  ctx.beginPath(); ctx.arc(r*0.38,0,r*0.78,0,Math.PI*2);
+  ctx.fillStyle='#08060f'; ctx.fill(); // cut out
+  // stars around moon
+  for(let i=0;i<4;i++){
+    const a=st.glowPhase*0.5+i*Math.PI/2;
+    const d=r*1.5+Math.sin(st.glowPhase+i)*5;
+    const ss=1+Math.sin(st.glowPhase*2+i)*0.4;
+    ctx.beginPath(); ctx.arc(Math.cos(a)*d,Math.sin(a)*d,1.5*ss,0,Math.PI*2);
+    ctx.fillStyle=hexA(st.color,0.7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ── Sun ──
+function drawSunStamp(ctx, st){
+  st.rayT+=0.05;
+  const r=st.size;
+  ctx.save();
+  const grd=ctx.createRadialGradient(0,0,r*0.2,0,0,r*2.2);
+  grd.addColorStop(0,hexA(st.color,0.95)); grd.addColorStop(0.5,hexA(st.color,0.25)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*2.2,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fillStyle=lighten(st.color); ctx.fill();
+  for(let i=0;i<12;i++){
+    const a=i/12*Math.PI*2+st.rayT*0.3;
+    const len=r*0.5+r*0.4*Math.abs(Math.sin(st.rayT*1.5+i));
+    ctx.beginPath(); ctx.moveTo(Math.cos(a)*(r+3),Math.sin(a)*(r+3));
+    ctx.lineTo(Math.cos(a)*(r+len),Math.sin(a)*(r+len));
+    ctx.strokeStyle=hexA(st.color,0.6); ctx.lineWidth=2.5; ctx.lineCap='round'; ctx.stroke();
+  }
+  if(Math.random()<0.1) spawnFireflies(st.x+(Math.random()-.5)*r*3,st.y+(Math.random()-.5)*r*3,st.color,1);
+  ctx.restore();
+}
+
+// ── Snowflake ──
+function drawSnowflakeStamp(ctx, st){
+  st.rot+=st.spinSpeed;
+  const r=st.size;
+  ctx.save();
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.5);
+  grd.addColorStop(0,hexA(st.color,0.25)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.5,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  ctx.strokeStyle=st.color; ctx.lineCap='round';
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r); ctx.stroke();
+    // branches
+    [0.5,0.75].forEach(f=>{
+      const bx=Math.cos(a)*r*f, by=Math.sin(a)*r*f;
+      const blen=r*0.28;
+      [-1,1].forEach(s=>{
+        const ba=a+s*Math.PI/3;
+        ctx.lineWidth=1.2;
+        ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(bx+Math.cos(ba)*blen,by+Math.sin(ba)*blen); ctx.stroke();
+      });
+    });
+    // tip dot
+    ctx.beginPath(); ctx.arc(Math.cos(a)*r,Math.sin(a)*r,2.5,0,Math.PI*2);
+    ctx.fillStyle=st.color; ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(0,0,4,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill();
+  // occasional sparkle
+  if(Math.random()<0.05) spawnFireflies(st.x+(Math.random()-.5)*r*2,st.y+(Math.random()-.5)*r*2,'#cce8ff',1);
+  ctx.restore();
+}
+
+// ── Diamond ──
+function drawDiamondStamp(ctx, st){
+  st.shimmerT+=0.07;
+  const r=st.size;
+  ctx.save();
+  // outer glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.5);
+  grd.addColorStop(0,hexA(st.color,0.3)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.5,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // diamond shape
+  ctx.beginPath();
+  ctx.moveTo(0,-r); ctx.lineTo(r*0.65,0); ctx.lineTo(0,r); ctx.lineTo(-r*0.65,0); ctx.closePath();
+  ctx.fillStyle=st.color; ctx.fill();
+  ctx.strokeStyle=lighten(st.color); ctx.lineWidth=1.5; ctx.stroke();
+  // inner facet lines
+  ctx.beginPath(); ctx.moveTo(0,-r); ctx.lineTo(0,r); ctx.strokeStyle=hexA('#fff',0.25); ctx.lineWidth=1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-r*0.65,0); ctx.lineTo(r*0.65,0); ctx.stroke();
+  // shimmer flash
+  const flash=Math.sin(st.shimmerT*3)*0.5+0.5;
+  ctx.beginPath(); ctx.moveTo(0,-r*0.5); ctx.lineTo(r*0.3,0); ctx.lineTo(0,r*0.4); ctx.lineTo(-r*0.3,0); ctx.closePath();
+  ctx.fillStyle=hexA('#ffffff',flash*0.3); ctx.fill();
+  if(Math.random()<0.06) spawnFireflies(st.x,st.y,st.color,1);
+  ctx.restore();
+}
+
+// ── Flower ──
+function drawFlowerStamp(ctx, st){
+  st.petalPhase+=0.04;
+  const r=st.size;
+  ctx.save();
+  const petals=6;
+  for(let i=0;i<petals;i++){
+    const a=i/petals*Math.PI*2+st.petalPhase*0.2;
+    const pw=r*0.42, ph=r*0.55;
+    ctx.save(); ctx.rotate(a); ctx.translate(0,-r*0.42);
+    ctx.beginPath(); ctx.ellipse(0,0,pw*0.5,ph*0.55,0,0,Math.PI*2);
+    ctx.fillStyle=hexA(st.color,0.75+Math.sin(st.petalPhase+i)*0.25); ctx.fill();
+    ctx.restore();
+  }
+  // center
+  const cgrd=ctx.createRadialGradient(0,0,0,0,0,r*0.32);
+  cgrd.addColorStop(0,'#fff8c0'); cgrd.addColorStop(1,lighten(st.color));
+  ctx.beginPath(); ctx.arc(0,0,r*0.32,0,Math.PI*2); ctx.fillStyle=cgrd; ctx.fill();
+  // pollen dots
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2+st.petalPhase;
+    ctx.beginPath(); ctx.arc(Math.cos(a)*r*0.2,Math.sin(a)*r*0.2,2,0,Math.PI*2);
+    ctx.fillStyle='#ffd900'; ctx.fill();
+  }
+  if(Math.random()<0.04) spawnFireflies(st.x,st.y,st.color,1);
+  ctx.restore();
+}
+
+// ── Lightning bolt ──
+function drawLightningStamp(ctx, st){
+  st.flickerT+=0.12;
+  const flicker=0.85+Math.sin(st.flickerT*7)*0.15;
+  const r=st.size;
+  ctx.save(); ctx.scale(flicker,flicker);
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.5);
+  grd.addColorStop(0,hexA(st.color,0.4)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.5,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // bolt shape
+  ctx.beginPath();
+  ctx.moveTo(r*0.2,-r); ctx.lineTo(-r*0.15,-r*0.05); ctx.lineTo(r*0.25,-r*0.05);
+  ctx.lineTo(-r*0.2,r); ctx.lineTo(r*0.1,r*0.1); ctx.lineTo(-r*0.25,r*0.1); ctx.closePath();
+  ctx.fillStyle=st.color; ctx.fill();
+  // bright core
+  ctx.beginPath();
+  ctx.moveTo(r*0.15,-r*0.85); ctx.lineTo(-r*0.05,-r*0.05); ctx.lineTo(r*0.15,-r*0.05); ctx.lineTo(-r*0.12,r*0.7);
+  ctx.closePath(); ctx.fillStyle=hexA('#fff',0.45); ctx.fill();
+  if(Math.random()<0.12) spawnFireflies(st.x,st.y,st.color,2);
+  ctx.restore();
+}
+
+// ── Music Note ──
+function drawMusicStamp(ctx, st){
+  st.t+=0.05;
+  const r=st.size;
+  const floatY=Math.sin(st.t*2)*st.floatAmp;
+  ctx.save(); ctx.translate(0,floatY);
+  ctx.strokeStyle=st.color; ctx.fillStyle=st.color; ctx.lineWidth=r*0.12; ctx.lineCap='round';
+  // note head
+  ctx.save(); ctx.rotate(-0.4);
+  ctx.beginPath(); ctx.ellipse(0,r*0.5,r*0.32,r*0.24,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  // stem
+  ctx.beginPath(); ctx.moveTo(r*0.28,r*0.28); ctx.lineTo(r*0.28,-r*0.5); ctx.stroke();
+  // flag
+  ctx.beginPath();
+  ctx.moveTo(r*0.28,-r*0.5);
+  ctx.bezierCurveTo(r*0.28+r*0.5,-r*0.5+r*0.1, r*0.28+r*0.5,-r*0.5+r*0.35, r*0.28,-r*0.5+r*0.45);
+  ctx.stroke();
+  // sparkle
+  if(Math.random()<0.06) spawnFireflies(st.x,st.y-(r+floatY),st.color,1);
+  ctx.restore();
+}
+
+// ── Infinity ──
+function drawInfinityStamp(ctx, st){
+  st.waveT+=0.05;
+  const r=st.size;
+  ctx.save();
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.4);
+  grd.addColorStop(0,hexA(st.color,0.2)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.4,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // ∞ shape via bezier
+  const w=r*0.8, h=r*0.45;
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.bezierCurveTo(-w*0.5,-h*2, -w*2,-h*2, -w,0);
+  ctx.bezierCurveTo(-w*2,h*2, -w*0.5,h*2, 0,0);
+  ctx.bezierCurveTo(w*0.5,-h*2, w*2,-h*2, w,0);
+  ctx.bezierCurveTo(w*2,h*2, w*0.5,h*2, 0,0);
+  ctx.strokeStyle=st.color; ctx.lineWidth=r*0.18; ctx.lineCap='round'; ctx.stroke();
+  // particle moving along the path (simplified: circular proxy)
+  const pA=st.waveT*1.5;
+  const px=Math.cos(pA)*w*1.0*(pA%Math.PI<Math.PI/2||pA%Math.PI>Math.PI*3/4?1:-1);
+  const py=Math.sin(pA)*h*1.6;
+  ctx.beginPath(); ctx.arc(px,py,r*0.1,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill();
+  ctx.restore();
+}
+
+// ── Eye ──
+function drawEyeStamp(ctx, st){
+  st.blinkT+=0.04;
+  const blink=Math.max(0,Math.sin(st.blinkT*0.7)); // rare blink
+  const openness=blink<0.98?1:1-Math.pow((blink-0.98)/0.02,2);
+  const r=st.size;
+  ctx.save();
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.4);
+  grd.addColorStop(0,hexA(st.color,0.2)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.4,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // eye white
+  ctx.save(); ctx.scale(1,openness);
+  ctx.beginPath(); ctx.ellipse(0,0,r,r*0.55,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.9)'; ctx.fill();
+  ctx.strokeStyle=st.color; ctx.lineWidth=1.5; ctx.stroke();
+  // iris
+  ctx.beginPath(); ctx.arc(0,0,r*0.42,0,Math.PI*2);
+  ctx.fillStyle=st.color; ctx.fill();
+  // pupil
+  ctx.beginPath(); ctx.arc(0,0,r*0.2,0,Math.PI*2);
+  ctx.fillStyle='#050308'; ctx.fill();
+  // highlight
+  ctx.beginPath(); ctx.arc(-r*0.12,-r*0.14,r*0.09,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.8)'; ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+// ── Arrow ──
+function drawArrowStamp(ctx, st){
+  st.dashT+=0.04;
+  const r=st.size;
+  const wave=Math.sin(st.dashT*2)*r*0.12;
+  ctx.save(); ctx.translate(0,wave);
+  // glow
+  const grd=ctx.createRadialGradient(0,0,0,0,0,r*1.2);
+  grd.addColorStop(0,hexA(st.color,0.2)); grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*1.2,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+  // arrow body
+  ctx.beginPath();
+  ctx.moveTo(-r,-r*0.18); ctx.lineTo(r*0.25,-r*0.18); ctx.lineTo(r*0.25,-r*0.45);
+  ctx.lineTo(r,0); ctx.lineTo(r*0.25,r*0.45); ctx.lineTo(r*0.25,r*0.18);
+  ctx.lineTo(-r,r*0.18); ctx.closePath();
+  ctx.fillStyle=st.color; ctx.fill();
+  ctx.strokeStyle=lighten(st.color); ctx.lineWidth=1; ctx.stroke();
+  // shimmer on tip
+  ctx.beginPath(); ctx.arc(r*0.85,0,r*0.12,0,Math.PI*2);
+  ctx.fillStyle=hexA('#fff',0.5+Math.sin(st.dashT*4)*0.3); ctx.fill();
+  ctx.restore();
+}
+
+// ── Spiral ──
+function drawSpiralStamp(ctx, st){
+  st.spiralT+=0.05;
+  const r=st.size;
+  ctx.save();
+  ctx.strokeStyle=st.color; ctx.lineWidth=2; ctx.lineCap='round';
+  ctx.beginPath();
+  const turns=3, steps=120;
+  for(let i=0;i<=steps;i++){
+    const frac=i/steps;
+    const angle=frac*turns*Math.PI*2+st.spiralT;
+    const rad=frac*r;
+    const x=Math.cos(angle)*rad, y=Math.sin(angle)*rad;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  // tip glow
+  const tipA=turns*Math.PI*2+st.spiralT;
+  ctx.beginPath(); ctx.arc(Math.cos(tipA)*r,Math.sin(tipA)*r,3,0,Math.PI*2);
+  ctx.fillStyle='white'; ctx.fill();
+  if(Math.random()<0.07) spawnFireflies(st.x+Math.cos(tipA)*r,st.y+Math.sin(tipA)*r,st.color,1);
+  ctx.restore();
+}
+
+// ══════════════════════════════════════════════════
+//  STAMP PATH HELPERS (for drawing on the static canvas via ctx, not stamp entity)
+// These are used only when user draws the symbol freehand (not stamp mode)
+// ══════════════════════════════════════════════════
+function drawStar5Path(ctx,cx,cy,r,color){
+  const ri=r*0.42;
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5-Math.PI/2;
+    const rad=i%2===0?r:ri;
+    i===0?ctx.moveTo(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad):ctx.lineTo(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad);
+  }
+  ctx.closePath(); ctx.fillStyle=color; ctx.fill();
+}
+
+// ══════════════════════════════════════════════════
+//  UTILITIES
+// ══════════════════════════════════════════════════
+function hexA(hex, a){
+  if(!hex||hex.length<7) return `rgba(200,169,110,${a})`;
+  const r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function lighten(hex){
+  if(!hex||hex.length<7) return '#fff';
+  return `rgb(${Math.min(255,parseInt(hex.slice(1,3),16)+90)},${Math.min(255,parseInt(hex.slice(3,5),16)+90)},${Math.min(255,parseInt(hex.slice(5,7),16)+90)})`;
+}
+
+let statusTimer;
+function showStatus(msg){
+  statusEl.textContent=msg; statusEl.classList.add('show');
+  clearTimeout(statusTimer); statusTimer=setTimeout(()=>statusEl.classList.remove('show'),2200);
+}
+
+function clearAll(){
+  strokes=[]; particles=[]; snakes=[]; glowers=[]; shimmers=[]; ripples=[]; fireflies=[]; worms=[]; stamps=[];
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  showStatus('Canvas cleared');
+}
+
+window.setTool=setTool;
+window.selectSymbol=selectSymbol;
+window.clearAll=clearAll;
+
+loop();
+showStatus('Welcome — draw or stamp to begin');
+</script>
+</body>
+</html>
